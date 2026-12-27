@@ -1,0 +1,13 @@
+# Nu publica niciodată: copia programului original poate conține parola Wi-Fi și cheile aparatului
+backup/
+*.bin
+!tools/bridge_ram.bin
+secrets.yaml
+
+# Descărcate sau generate
+esphome/components/
+.esphome/
+*.log
+__pycache__/
+venv/
+.venv/
