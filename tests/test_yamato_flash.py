@@ -1,4 +1,4 @@
-"""Teste fără placă: un modul simulat, cu blocări și deconectări."""
+"""Tests without hardware: a simulated module that fails and disconnects."""
 import contextlib
 import io
 import sys

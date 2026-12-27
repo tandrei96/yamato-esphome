@@ -1,6 +1,6 @@
-# Aer condiționat Yamato în Home Assistant, prin modulul Wi-Fi original rescris cu ESPHome.
-# Pentru placa TYJW2 V2.0.0 cu modul TYWE1S (ESP8266),
-# eticheta: Code 210902276, esp_air_DIM_tcl_8M_QIO_TLS_1.3.3
+# Yamato air conditioner in Home Assistant, using the original Wi-Fi module reflashed with ESPHome.
+# For the TYJW2 V2.0.0 board with a TYWE1S (ESP8266) module,
+# label: Code 210902276, esp_air_DIM_tcl_8M_QIO_TLS_1.3.3
 
 esphome:
   name: yamato-ac
@@ -9,8 +9,8 @@ esphome:
 esp8266:
   board: esp01_1m
 
-# Componenta se descarcă cu: python tools/get_component.py
-# Sursa: https://github.com/rog713/pioneer-wyt-esphome
+# Download the component with: python tools/get_component.py
+# Source: https://github.com/rog713/pioneer-wyt-esphome
 external_components:
   - source:
       type: local
@@ -21,14 +21,14 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   min_auth_mode: WPA2
-  # dacă nu găsește rețeaua ta, modulul își face una proprie
+  # if your network is not found, the module creates its own
   ap:
     ssid: "Yamato-AC"
     password: !secret ap_password
 
 captive_portal:
 
-# Fără log pe serială: UART0 e ocupat de comunicația cu aparatul
+# No serial log: UART0 is used to talk to the AC
 logger:
   level: DEBUG
   baud_rate: 0
@@ -39,11 +39,11 @@ api:
 ota:
   - platform: esphome
 
-# LED-ul D1 de pe placă
+# LED D1 on the board
 status_led:
   pin: GPIO5
 
-# Legătura cu aparatul: 9600 baud, 8E1
+# Link to the AC: 9600 baud, 8E1
 uart:
   tx_pin: GPIO15
   rx_pin: GPIO13

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Descarcă componenta ESPHome pioneer_minisplit și aplică singura corecție necesară.
+"""Download the pioneer_minisplit ESPHome component and apply the one fix it needs.
 
-Componenta nu are o licență publicată, așa că nu este inclusă în acest proiect.
-Versiunea este fixată, ca rezultatul să fie mereu același.
+The component has no published license, so it is not included in this project.
+The version is pinned so the result is always the same.
 """
 import shutil
 import subprocess
@@ -27,15 +27,15 @@ def patch(text):
     if "#undef bit" in text:
         return text
     if text.count(ANCHOR) != 1:
-        raise SystemExit("bb_protocol.cpp s-a schimbat; corecția nu mai poate fi aplicată automat.")
+        raise SystemExit("bb_protocol.cpp has changed; the fix can no longer be applied automatically.")
     return text.replace(ANCHOR, FIX)
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if not shutil.which("git"):
-        raise SystemExit("Ai nevoie de Git: https://git-scm.com")
-    print("Descarc", REPO, flush=True)
+        raise SystemExit("Git is required: https://git-scm.com")
+    print("Downloading", REPO, flush=True)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         def git(*args):
             subprocess.run(["git", "-C", tmp, *args], check=True)
@@ -45,14 +45,14 @@ def main():
             git("fetch", "-q", "--depth", "1", REPO, COMMIT)
             git("-c", "core.autocrlf=false", "checkout", "-q", "FETCH_HEAD")
         except subprocess.CalledProcessError:
-            raise SystemExit("Descărcarea nu a reușit. Verifică internetul și încearcă din nou.")
+            raise SystemExit("Download failed. Check your internet connection and try again.")
         source = Path(tmp) / "esphome" / "components" / DEST.name
         fixed = patch((source / "bb_protocol.cpp").read_text(encoding="utf-8"))
         if DEST.exists():
             shutil.rmtree(DEST)
         shutil.copytree(source, DEST)
     (DEST / "bb_protocol.cpp").write_text(fixed, encoding="utf-8", newline="\n")
-    print("Gata:", DEST)
+    print("Done:", DEST)
 
 
 if __name__ == "__main__":

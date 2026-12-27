@@ -1,98 +1,101 @@
-# Yamato AC cu ESPHome
+# Yamato AC with ESPHome
 
-Control local pentru aerul condiționat Yamato din Home Assistant, fără cloud. Modulul Wi-Fi original (Tuya, TYWE1S / ESP8266) este rescris cu ESPHome, folosind o placă ESP32 obișnuită pe post de adaptor USB.
+Local Home Assistant control for a Yamato mini-split air conditioner, with no cloud. The original Tuya Wi-Fi module (TYWE1S / ESP8266) is backed up and reflashed with ESPHome, using an ordinary ESP32 board as the USB adapter.
 
-> **In English:** local Home Assistant control for a Yamato mini-split AC (TCL/Tuya platform). The original TYWE1S (ESP8266) Wi-Fi module is backed up and reflashed with ESPHome, using a plain ESP32 board as the USB-serial adapter. Docs are in Romanian.
+<p>
+  <img src="images/board-front.jpg" height="380" alt="Front of the TYJW2 V2.0.0 board with the TYWE1S module">
+  <img src="images/home-assistant.jpg" height="380" alt="Yamato AC controls and sensors in Home Assistant">
+</p>
 
-## Ce face
+## Features
 
-- Mod de funcționare, temperatură și ventilator din Home Assistant
-- Eco, Turbo, Mute, Sleep, afișaj, protecție la îngheț și clapete
-- Temperatura interioară și exterioară, consum, putere și coduri de eroare
+- Mode, temperature and fan control from Home Assistant
+- Eco, Turbo, Mute, Sleep, display, freeze protection and louvers
+- Indoor and outdoor temperature, energy, power and fault codes
 
-Funcțiile disponibile depind de modelul aparatului.
+Which features work depends on your AC model.
 
-## Pentru ce modul
+## Supported module
 
 | | |
 |---|---|
-| Placă | TYJW2 V2.0.0 |
-| Modul | TYWE1S (ESP8266EX, 2 MB flash) |
-| Etichetă | `esp_air_DIM_tcl_8M_QIO_TLS_1.3.3` |
+| Board | TYJW2 V2.0.0 |
+| Module | TYWE1S, P/N `2.22.01.00710` (ESP8266EX, 2 MB flash) |
+| Label | `esp_air_DIM_tcl_8M_QIO_TLS_1.3.3` |
 
-Dacă eticheta ta diferă, fă doar copia de siguranță și verifică compatibilitatea înainte să scrii ceva. Unele module Tuya mai noi arată la fel, dar au alt cip (nu ESP8266) și nu merg cu acest proiect.
+If your label is different, only make a backup and check compatibility before writing anything. Some newer Tuya modules look the same but use a different chip (not an ESP8266) and won't work with this project.
 
-## Ce s-a testat
+## What has been tested
 
-| Pas | Stare |
+| Step | Status |
 |---|---|
-| Copie completă de 2 MB, verificată | Reușit pe placa reală |
-| Scriere ESPHome, verificată | Reușit pe placa reală |
-| Rețeaua `Yamato-AC` și apariția în Home Assistant | Reușit |
-| Aparatul răspunde la comenzi din Home Assistant | Reușit |
-| Compilarea configurației cu ESPHome 2026.12.2 | Reușit |
-| `tools/yamato_flash.py`, varianta din acest proiect | Teste automate cu un modul simulat. Reunește pașii folosiți pe placa reală, dar în forma asta nu a fost rulat pe ea |
-| Revenirea la programul original (`restore`) | Doar teste cu un modul simulat |
+| Full 2 MB backup, verified | Works on real hardware |
+| Writing ESPHome, verified | Works on real hardware |
+| `Yamato-AC` network and discovery in Home Assistant | Works |
+| The AC responds to commands from Home Assistant | Works |
+| Compiling the configuration with ESPHome 2026.12.2 | Works |
+| `tools/yamato_flash.py` as published here | Automated tests with a simulated module. It combines the steps used on the real board, but has not been run on hardware in this form |
+| Going back to the original firmware (`restore`) | Tested with a simulated module only |
 
-## ⚠️ Siguranță
+## ⚠️ Safety
 
-- **Oprește siguranța aparatului** înainte să-l deschizi. Înăuntru este tensiune de 230 V.
-- Scoate modulul din aparat și lucrează cu el pe masă. **Nu lega niciodată USB-ul cât timp modulul este în aparat.**
-- Alimentează modulul numai cu **3,3 V**, niciodată cu 5 V.
-- Lipește firele numai cu USB-ul scos.
-- Modificarea poate anula garanția. O faci pe răspunderea ta.
+- **Switch the AC off at the breaker** before opening it. There is mains voltage inside.
+- Take the module out of the AC and work on it on a table. **Never connect USB while the module is plugged into the AC.**
+- Power the module with **3.3 V only**, never 5 V.
+- Only solder with USB unplugged.
+- This may void your warranty. You do it at your own risk.
 
-## Pe scurt
+## Quick start
 
-1. Leagă firele: [docs/PASI.md](docs/PASI.md#2-leagă-firele).
-2. Fă copia programului original:
+1. Connect the wires: [docs/GUIDE.md](docs/GUIDE.md#2-connect-the-wires).
+2. Back up the original firmware:
    ```
    python -m pip install -r tools/requirements.txt
    python tools/yamato_flash.py backup
    ```
-3. Descarcă componenta, completează `esphome/secrets.yaml` și compilează ESPHome:
+3. Download the component, fill in `esphome/secrets.yaml` and compile ESPHome:
    ```
    python tools/get_component.py
    cd esphome
    esphome compile yamato-ac.yaml
    ```
-4. Scrie programul nou:
+4. Back in the project folder, write the new firmware:
    ```
-   python tools/yamato_flash.py write cale/catre/firmware.bin
+   python tools/yamato_flash.py write path/to/firmware.bin
    ```
 
-**Pașii compleți:** [docs/PASI.md](docs/PASI.md) · **Dacă ceva nu merge:** [docs/DEPANARE.md](docs/DEPANARE.md)
+**Full steps:** [docs/GUIDE.md](docs/GUIDE.md) · **Something not working?** [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 
-## Ce conține proiectul
+## Project contents
 
-| Fișier | Rol |
+| File | Purpose |
 |---|---|
-| `esphome/yamato-ac.yaml` | Configurația ESPHome |
-| `esphome/secrets.example.yaml` | Model pentru parole |
-| `tools/yamato_flash.py` | Copie, scriere și revenire la original |
-| `tools/bridge_ram.bin` | Puntea serială pentru ESP32, încărcată numai în RAM |
-| `tools/get_component.py` | Descarcă și corectează componenta pentru aer condiționat |
-| `tests/` | Teste automate, fără placă |
+| `esphome/yamato-ac.yaml` | ESPHome configuration |
+| `esphome/secrets.example.yaml` | Template for your passwords |
+| `tools/yamato_flash.py` | Backup, write and restore |
+| `tools/bridge_ram.bin` | Serial bridge for the ESP32, loaded only into RAM |
+| `tools/get_component.py` | Downloads and fixes the AC component |
+| `tests/` | Automated tests, no hardware needed |
 
-`bridge_ram.bin` este un program precompilat de 1344 de octeți, iar sursa lui nu este disponibilă. Nu modifică memoria flash a ESP32-ului. SHA-256:
+`bridge_ram.bin` is a 1344-byte precompiled program whose source code is not available. It does not modify the ESP32's flash. SHA-256:
 `4b439c3fd5a933253e55d54d8800d2b6c01d8ba5a7e08766ebe477b58af74d07`
 
-## Ce să nu publici niciodată
+## Never publish these
 
-`backup/`, `secrets.yaml`, `*.log` și fișierele `firmware.bin` compilate. Pot conține parola Wi-Fi și cheile aparatului. Sunt deja excluse prin `.gitignore`.
+`backup/`, `secrets.yaml`, `*.log` and compiled `firmware.bin` files. They may contain your Wi-Fi password and device keys. `.gitignore` already excludes them.
 
-## Teste
+## Tests
 
 ```
 python -m unittest discover -s tests
 ```
 
-## Mulțumiri
+## Credits
 
-Comunicarea cu aparatul este realizată de componenta [rog713/pioneer-wyt-esphome](https://github.com/rog713/pioneer-wyt-esphome), derivată din [KyleTeal/pioneer-wyt-esphome](https://github.com/KyleTeal/pioneer-wyt-esphome). Nu are o licență publicată, de aceea nu este copiată aici, ci descărcată de la autor.
+Communication with the AC is handled by the [rog713/pioneer-wyt-esphome](https://github.com/rog713/pioneer-wyt-esphome) component, a fork of [KyleTeal/pioneer-wyt-esphome](https://github.com/KyleTeal/pioneer-wyt-esphome). It has no published license, so it is downloaded from its author instead of being copied here.
 
-## Licență
+## License
 
-[MIT](LICENSE) © 2026 AndreiT. Licența acoperă numai fișierele din acest proiect, nu și componenta descărcată de `tools/get_component.py`, care aparține autorilor ei.
+[MIT](LICENSE) © 2026 AndreiT. The license covers only the files in this project, not the component downloaded by `tools/get_component.py`, which belongs to its authors.
 
-Proiect independent, fără legătură cu Yamato, TCL, Pioneer sau Tuya.
+This is an independent project, not affiliated with Yamato, TCL, Pioneer or Tuya.

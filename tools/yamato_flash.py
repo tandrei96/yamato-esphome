@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Copie de siguranță și scriere pentru modulul Wi-Fi TYWE1S (ESP8266), printr-un ESP32
-folosit ca adaptor USB-serial.
+"""Back up and flash a TYWE1S (ESP8266) Wi-Fi module, using an ESP32 as the USB-serial adapter.
 
-  python yamato_flash.py check                verifică legătura cu modulul
-  python yamato_flash.py backup               citește programul original (se poate relua)
-  python yamato_flash.py write firmware.bin   scrie ESPHome (numai dacă există copia)
-  python yamato_flash.py restore              scrie înapoi programul original
+  python yamato_flash.py check                check the connection to the module
+  python yamato_flash.py backup               read the original firmware (can be resumed)
+  python yamato_flash.py write firmware.bin   write ESPHome (only if a backup exists)
+  python yamato_flash.py restore              write the original firmware back
 
-Puntea serială se încarcă numai în memoria RAM a ESP32-ului; programul lui din flash nu se atinge.
+The serial bridge is loaded only into the ESP32's RAM; the program in its flash is not touched.
 """
 import argparse
 import hashlib
@@ -30,25 +29,25 @@ BLOCK, PIECE = 0x10000, 0x4000
 USB_ADAPTERS = {(0x10C4, 0xEA60), (0x1A86, 0x7523), (0x1A86, 0x55D4), (0x0403, 0x6001)}
 
 REPLUG = """
->>> Repornește modulul în modul de scriere:
-    1. Scoate cablul USB al ESP32-ului.
-    2. Verifică firele. BOOT de pe placa Yamato trebuie să fie legat la GND.
-    3. Așteaptă 5 secunde, bagă cablul la loc și nu mai atinge nimic."""
+>>> Restart the module in flashing mode:
+    1. Unplug the ESP32's USB cable.
+    2. Check the wires. BOOT on the Yamato board must be connected to GND.
+    3. Wait 5 seconds, plug the cable back in and don't touch anything."""
 
 
 class Stop(Exception):
-    """Oprire cu mesaj pentru utilizator."""
+    """Stop with a message for the user."""
 
 
 class PortLost(Exception):
-    """ESP32-ul a dispărut din USB."""
+    """The ESP32 disappeared from USB."""
 
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-# ------------------------------------------------------------------ legătura prin ESP32
+# ------------------------------------------------------------------ connection through the ESP32
 
 def ports():
     from serial.tools import list_ports
@@ -61,14 +60,14 @@ def find_port(forced=None):
     found = [p.device for p in ports() if (p.vid, p.pid) in USB_ADAPTERS]
     if len(found) == 1:
         return found[0]
-    raise Stop("Nu găsesc ESP32-ul în USB." if not found else
-               f"Văd mai multe adaptoare: {', '.join(found)}. Alege unul cu --port.")
+    raise Stop("No ESP32 found on USB." if not found else
+               f"Several adapters found: {', '.join(found)}. Choose one with --port.")
 
 
 class Relay:
-    """Ține portul deschis tot timpul și îl oferă pe localhost.
+    """Keeps the port open the whole time and offers it on localhost.
 
-    Pe Windows, închiderea și redeschiderea portului resetează ESP32-ul și șterge puntea din RAM.
+    On Windows, closing and reopening the port resets the ESP32 and wipes the bridge from RAM.
     """
 
     def __init__(self, port, baud):
@@ -98,13 +97,13 @@ class Relay:
             try:
                 data = self.s.read(max(1, self.s.in_waiting))
             except (serial.SerialException, OSError, TypeError):
-                break                       # portul a dispărut sau a fost închis
+                break                       # the port disappeared or was closed
             client = self.client
             if data and client:
                 try:
                     client.sendall(data)
                 except OSError:
-                    pass                    # clientul s-a deconectat
+                    pass                    # the client disconnected
 
     def _from_tcp(self):
         while self.running:
@@ -117,7 +116,7 @@ class Relay:
             try:
                 while data := client.recv(4096):
                     self.s.write(data)
-            except OSError:                 # include serial.SerialException
+            except OSError:                 # includes serial.SerialException
                 pass
             self.client = None
             client.close()
@@ -133,11 +132,11 @@ class Relay:
 
 
 class Link:
-    """Pornește puntea și rulează esptool prin ea."""
+    """Starts the bridge and runs esptool through it."""
 
     def __init__(self, port, baud, log):
         self.port, self.baud, self.log, self.relay = port, baud, log, None
-        # La viteză mică, un bloc de 16 KB durează mai mult decât limita implicită de 3 secunde.
+        # At low speed a 16 KB block takes longer than esptool's default 3 second timeout.
         self.cfg = Path(tempfile.mkdtemp()) / "esptool.cfg"
         self.cfg.write_text("[esptool]\ntimeout = 20\nserial_write_timeout = 30\n"
                             "erase_write_timeout_per_mb = 400\n", encoding="ascii")
@@ -156,7 +155,7 @@ class Link:
         env = dict(os.environ, ESPTOOL_CFGFILE=str(self.cfg), PYTHONUTF8="1", NO_COLOR="1", COLUMNS="160")
         p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         out = p.stdout.decode("utf-8", "replace")
-        self.log("$ esptool " + " ".join(map(str, args)) + "\n" + out + f"\n= cod {p.returncode}")
+        self.log("$ esptool " + " ".join(map(str, args)) + "\n" + out + f"\n= exit code {p.returncode}")
         if p.returncode and not self.present():
             raise PortLost()
         return p.returncode, out
@@ -171,13 +170,13 @@ class Link:
         except serial.SerialException:
             return False
         try:
-            for _ in range(5):              # "?" cere starea punții
+            for _ in range(5):              # "?" asks for the bridge status
                 s.write(b"?")
                 data, end = b"", time.time() + 0.5
                 while time.time() < end:
                     data += s.read(256)
                     if b"#YBR L" in data:
-                        s.write(b"G")       # "G" face puntea transparentă
+                        s.write(b"G")       # "G" makes the bridge transparent
                         time.sleep(0.5)
                         return True
             return False
@@ -199,10 +198,10 @@ class Link:
         except serial.SerialException as e:
             if not self.present():
                 raise PortLost() from e
-            raise Stop(f"Nu pot deschide {self.port}: {e}. Închide celelalte programe care îl folosesc.") from e
+            raise Stop(f"Cannot open {self.port}: {e}. Close any other program that is using it.") from e
         if not self.present():
             raise PortLost()
-        raise Stop("Puntea nu pornește pe ESP32. Încearcă alt cablu USB sau altă placă ESP32.")
+        raise Stop("The bridge does not start on the ESP32. Try another USB cable or another ESP32 board.")
 
     def detect(self):
         code, out = self.module("flash-id")
@@ -211,7 +210,7 @@ class Link:
         if code or not mac or not size:
             return None
         if size[1] not in SIZES:
-            raise Stop(f"Mărime de memorie necunoscută: {size[1]}.")
+            raise Stop(f"Unknown flash size: {size[1]}.")
         return {"mac": mac[1].lower(), "size": SIZES[size[1]]}
 
     def wait_replug(self):
@@ -219,7 +218,7 @@ class Link:
         self.close()
         while self.present():
             time.sleep(0.3)
-        print("    USB scos. Îl aștept înapoi...", flush=True)
+        print("    USB unplugged. Waiting for it to come back...", flush=True)
         while not self.present():
             time.sleep(0.3)
         time.sleep(1)
@@ -233,22 +232,22 @@ class Link:
                 for _ in range(2):
                     info = self.detect()
                     if info:
-                        print(f"Modul găsit: MAC {info['mac']}, memorie {info['size'] // 1024} KB.", flush=True)
+                        print(f"Module found: MAC {info['mac']}, {info['size'] // 1024} KB flash.", flush=True)
                         return info
-                print("Modulul nu răspunde în modul de scriere.")
+                print("The module does not answer in flashing mode.")
             except PortLost:
-                print("ESP32-ul nu este în USB.")
+                print("The ESP32 is not connected to USB.")
             self.wait_replug()
 
 
-# ------------------------------------------------------------------ copia
+# ------------------------------------------------------------------ backup
 
 def folder(mac):
     return BACKUPS / mac.replace(":", "")
 
 
 def load_backup(mac):
-    """Copia validă a modulului cu acest MAC sau None."""
+    """The valid backup of the module with this MAC, or None."""
     d = folder(mac)
     try:
         st = json.loads((d / "info.json").read_text(encoding="utf-8"))
@@ -261,7 +260,7 @@ def load_backup(mac):
 
 
 def pieces(size):
-    """Întâi programul, apoi sfârșitul memoriei (setările), apoi restul."""
+    """The program first, then the end of the flash (settings), then the rest."""
     blocks = list(range(0, size, BLOCK))
     first = len(blocks) // 4
     order = blocks[:first] + blocks[first:][::-1]
@@ -271,7 +270,7 @@ def pieces(size):
 def do_backup(link):
     info = link.connect()
     if load_backup(info["mac"]):
-        print("Există deja o copie bună a acestui modul. O păstrez.")
+        print("A valid backup of this module already exists. Keeping it.")
         return
     d = folder(info["mac"])
     parts = d / "parts"
@@ -286,27 +285,27 @@ def do_backup(link):
 
     while left := missing():
         a = left[0]
-        try:                                # esptool compară fiecare bucată cu suma MD5 din modul
+        try:                                # esptool checks every piece against the module's MD5
             code, _out = link.module("read-flash", hex(a), hex(PIECE), tmp)
             if code == 0 and tmp.stat().st_size == PIECE:
                 os.replace(tmp, part(a))
                 fails = 0
-                print(f"\r  Copie: {100 * (len(todo) - len(left) + 1) // len(todo)}%   ", end="", flush=True)
+                print(f"\r  Backup: {100 * (len(todo) - len(left) + 1) // len(todo)}%   ", end="", flush=True)
                 continue
         except PortLost:
             pass
         fails += 1
-        print(f"\n  Bucata {a:#x} a eșuat ({fails}). Bucățile citite rămân salvate.")
+        print(f"\n  Piece {a:#x} failed ({fails}). The pieces already read are kept.")
         if fails >= 10:
-            raise Stop("Prea multe erori la rând. Verifică lipiturile și alimentarea, apoi pornește din nou backup.")
+            raise Stop("Too many errors in a row. Check the solder joints and power, then run backup again.")
         if link.connect()["mac"] != info["mac"]:
-            raise Stop("S-a schimbat modulul în timpul copiei.")
+            raise Stop("The module was swapped during the backup.")
 
     data = b"".join(part(a).read_bytes() for a in range(0, info["size"], PIECE))
     if data[0] != 0xE9:
-        raise Stop("Ce am citit nu arată ca un program ESP8266.")
+        raise Stop("What was read does not look like ESP8266 firmware.")
     if b"esphome" in data.lower():
-        raise Stop("Pe modul este deja ESPHome, deci aceasta nu este o copie a originalului.")
+        raise Stop("The module already runs ESPHome, so this is not a backup of the original firmware.")
     image = d / "original.bin"
     image.write_bytes(data)
     label = re.search(rb"esp_[A-Za-z0-9_]{0,24}tcl[A-Za-z0-9_.]{0,24}", data)
@@ -314,44 +313,44 @@ def do_backup(link):
         "mac": info["mac"], "size": info["size"], "sha256": sha256(image),
         "firmware": label[0].decode() if label else None}, indent=1), encoding="utf-8")
     if not load_backup(info["mac"]):
-        raise Stop("Copia salvată nu trece verificarea.")
-    print(f"\nCopie completă și verificată: {image}")
-    print("Păstreaz-o și în alt loc. Nu o publica: poate conține parola Wi-Fi și cheile aparatului.")
+        raise Stop("The saved backup does not pass verification.")
+    print(f"\nBackup complete and verified: {image}")
+    print("Keep a second copy elsewhere. Do not publish it: it may contain your Wi-Fi password and device keys.")
 
 
-# ------------------------------------------------------------------ scrierea
+# ------------------------------------------------------------------ writing
 
 def do_write(link, image, assume_yes=False):
-    """image=None scrie înapoi originalul."""
+    """image=None writes the original firmware back."""
     if image is not None:
         image = Path(image)
         if not image.is_file() or image.read_bytes()[:1] != b"\xe9":
-            raise Stop(f"{image} nu este un program ESP8266.")
+            raise Stop(f"{image} is not ESP8266 firmware.")
     info = link.connect()
     saved = load_backup(info["mac"])
     if not saved:
-        raise Stop("Nu există o copie completă a acestui modul. Rulează întâi: backup")
+        raise Stop("There is no complete backup of this module. Run this first: backup")
     image = image or saved["path"]
     if image.stat().st_size > info["size"]:
-        raise Stop("Programul nu încape în memoria modulului.")
-    print(f"Urmează să șterg modulul {info['mac']} și să scriu {image.name}.")
-    if not assume_yes and input('Scrie "da" ca să continui: ').strip().lower() != "da":
-        raise Stop("Anulat. Nu am scris nimic.")
+        raise Stop("The firmware does not fit in the module's flash.")
+    print(f"About to erase module {info['mac']} and write {image.name}.")
+    if not assume_yes and input('Type "yes" to continue: ').strip().lower() != "yes":
+        raise Stop("Cancelled. Nothing was written.")
     for attempt in range(1, 6):
-        print(f"Scriu (încercarea {attempt}). Durează câteva minute, nu atinge nimic...", flush=True)
+        print(f"Writing (attempt {attempt}). This takes a few minutes, don't touch anything...", flush=True)
         try:
             code, out = link.module("write-flash", "--flash-mode", "keep", "--flash-freq", "keep",
                                     "--flash-size", "keep", "--erase-all", "0x0", image)
             if code == 0 and "Hash of data verified" in out:
-                print("\nGATA: scris și verificat.\n"
-                      "Scoate USB-ul, desprinde BOOT de la GND și pornește din nou modulul.")
+                print("\nDONE: written and verified.\n"
+                      "Unplug USB, disconnect BOOT from GND and power the module up again.")
                 return
         except PortLost:
             pass
-        print("Scrierea s-a întrerupt. Modulul nu este stricat, o iau de la capăt.")
+        print("Writing was interrupted. The module is not damaged; starting over.")
         if link.connect()["mac"] != info["mac"]:
-            raise Stop("S-a schimbat modulul. Nu scriu nimic pe acesta.")
-    raise Stop("Nu am reușit să scriu. Copia originalului este întreagă; repornește și încearcă din nou.")
+            raise Stop("The module was swapped. Nothing will be written to this one.")
+    raise Stop("Writing failed. The backup is intact; restart the module and try again.")
 
 
 def main():
@@ -359,12 +358,12 @@ def main():
         stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("action", choices=("check", "backup", "write", "restore"))
-    ap.add_argument("firmware", nargs="?", help="fișierul .bin pentru write")
-    ap.add_argument("--port", help="portul ESP32-ului, de ex. COM5 sau /dev/ttyUSB0")
-    ap.add_argument("--baud", type=int, default=38400, help="viteza legăturii (implicit 38400)")
+    ap.add_argument("firmware", nargs="?", help="the .bin file for write")
+    ap.add_argument("--port", help="ESP32 port, e.g. COM5 or /dev/ttyUSB0")
+    ap.add_argument("--baud", type=int, default=38400, help="link speed (default 38400)")
     a = ap.parse_args()
     if (a.action == "write") != bool(a.firmware):
-        ap.error("fișierul firmware se dă numai cu write, unde este obligatoriu")
+        ap.error("the firmware file is required for write and not accepted by the other actions")
 
     link = None
     with open(ROOT / "yamato_flash.log", "a", encoding="utf-8") as logfile:
@@ -384,7 +383,7 @@ def main():
             log(f"STOP: {e}")
             sys.exit(f"\nSTOP: {e}")
         except KeyboardInterrupt:
-            sys.exit("\nOprit.")
+            sys.exit("\nStopped.")
         finally:
             if link:
                 link.close()

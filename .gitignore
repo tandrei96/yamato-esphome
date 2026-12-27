@@ -1,10 +1,10 @@
-# Nu publica niciodată: copia programului original poate conține parola Wi-Fi și cheile aparatului
+# Never publish: a backup of the original firmware may contain your Wi-Fi password and device keys
 backup/
 *.bin
 !tools/bridge_ram.bin
 secrets.yaml
 
-# Descărcate sau generate
+# Downloaded or generated
 esphome/components/
 .esphome/
 *.log
